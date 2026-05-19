@@ -1,0 +1,31 @@
+COMMON ETL ANOMALY PATTERNS — WORKFORCE MANAGEMENT PIPELINES
+
+ISSUE: Null shift_date values
+CAUSE: Source system (Meditech) exports records before the scheduling system finalizes dates. Typically occurs during overnight batch runs when schedules are still being confirmed.
+FIX: Add a pre-export gate that only pulls records where shift_date IS NOT NULL. Alternatively, hold records in a staging table and retry after a 2-hour delay.
+SEVERITY: High — records without dates cannot be processed by UKG and will cause the import to fail silently.
+
+ISSUE: Duplicate employee records for the same shift
+CAUSE: ETL pipeline triggered twice due to retry logic on connection timeout. Common when Meditech DB connections drop during peak load (07:00-09:00 shift change).
+FIX: Add a deduplication step using DISTINCT on (employee_id, shift_date, pay_code) before loading. Implement idempotent inserts with ON CONFLICT DO NOTHING.
+SEVERITY: Medium — duplicates inflate payroll calculations and trigger paycode conflicts downstream.
+
+ISSUE: Hours worked exceeds 24 per shift
+CAUSE: Data entry error in source system or a miscalculated split-shift that spans midnight. Also occurs when timezone conversion is applied twice.
+FIX: Add a CHECK constraint at the staging layer: hours_worked BETWEEN 0 AND 24. Flag and quarantine records exceeding threshold for manual review.
+SEVERITY: Critical — payroll systems will calculate incorrect compensation. Regulatory compliance risk under employment standards.
+
+ISSUE: Invalid pay code not in reference table
+CAUSE: New pay codes added to Meditech without being synchronized to the UKG pay code mapping table. Configuration drift between systems.
+FIX: Run a nightly sync job to compare Meditech pay code list against UKG mapping table. Alert when drift detected before it reaches production pipeline.
+SEVERITY: High — records with unmapped pay codes are rejected by UKG with a non-descriptive error code, making debugging time-consuming.
+
+ISSUE: Null employee_id values
+CAUSE: Records for newly onboarded employees whose Meditech profile was created but whose employee ID has not yet been assigned in the HR system. Timing gap between IT provisioning and HR system sync.
+FIX: Route records with null employee_id to a quarantine table. Trigger a lookup against the onboarding staging table to match by name and hire date. Reprocess after 24 hours.
+SEVERITY: High — cannot load without a valid employee identifier.
+
+ISSUE: Schema mismatch — unexpected column added to source
+CAUSE: Upstream system update added or renamed a column without notifying the ETL team. Pipeline breaks silently when column mapping fails.
+FIX: Implement schema drift detection at pipeline entry point. Compare incoming schema against expected schema and alert before processing begins.
+SEVERITY: Critical — can cause entire batch to fail or be silently dropped.

@@ -28,7 +28,8 @@ Built progressively across 4 scripts:
 ## Stack
 
 - **LangGraph** — agent state machine
-- **LangChain + Claude API** — LLM integration
+- **LangChain** — ChatAnthropic, HumanMessage, document loaders
+- **Claude API** — LLM
 - **ChromaDB** — in-memory vector store for RAG
 - **Pydantic** — structured incident report output
 - **Python**
